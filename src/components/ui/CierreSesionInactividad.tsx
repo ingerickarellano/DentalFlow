@@ -13,8 +13,8 @@ import { supabase } from '../../lib/supabase';
 //   al volver a abrir (ver sesionVencidaPorInactividad).
 // ============================================
 
-export const MINUTOS_INACTIVIDAD = 2;
-export const MINUTOS_AVISO = 1;
+export const MINUTOS_INACTIVIDAD = 60;
+export const MINUTOS_AVISO = 2;
 
 const LIMITE_MS = MINUTOS_INACTIVIDAD * 60 * 1000;
 const AVISO_MS = MINUTOS_AVISO * 60 * 1000;
