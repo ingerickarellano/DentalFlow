@@ -1,6 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
+import { useDialogos } from './components/ui/Dialogos';
+import CierreSesionInactividad, {
+  marcarActividad,
+  limpiarActividad,
+  sesionVencidaPorInactividad,
+  cerrarSesionPorInactividad,
+  hayCierrePorInactividad,
+  consumirAvisoCierre,
+  MINUTOS_INACTIVIDAD,
+} from './components/ui/CierreSesionInactividad';
 
 // Importar componentes
 import LandingPage from './components/LandingPage';
@@ -103,6 +113,29 @@ const App: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [authListenerSet, setAuthListenerSet] = useState(false);
   const navigate = useNavigate();
+  const { avisar } = useDialogos();
+
+  // ============================================
+  // 0. REGISTRO DE ACTIVIDAD PARA EL CIERRE POR INACTIVIDAD
+  //    Al iniciar sesión el reloj parte de cero; al cerrarla se borra.
+  //    Supabase también emite SIGNED_IN al recuperar la sesión guardada o al
+  //    volver a la pestaña: si el registro ya está vencido NO se renueva,
+  //    para que el cierre por inactividad se aplique igual.
+  // ============================================
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' && !sesionVencidaPorInactividad()) marcarActividad();
+      if (event === 'SIGNED_OUT') limpiarActividad();
+    });
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Aviso después de un cierre por inactividad (se muestra en la pantalla siguiente)
+  useEffect(() => {
+    if (!loading && consumirAvisoCierre()) {
+      avisar(`Tu sesión se cerró tras ${MINUTOS_INACTIVIDAD} minutos sin actividad. Vuelve a iniciar sesión.`, 'info');
+    }
+  }, [loading, avisar]);
 
   // ============================================
   // 1. INICIALIZACIÓN DE SESIÓN
@@ -112,6 +145,12 @@ const App: React.FC = () => {
       try {
         const { data: { session }, error } = await supabase.auth.getSession();
         if (error) throw error;
+
+        // Navegador cerrado o pestaña abandonada por más del límite: cerrar la sesión
+        if (session?.user && sesionVencidaPorInactividad()) {
+          await cerrarSesionPorInactividad();
+          return;
+        }
 
         if (session?.user) {
           const { data: perfil } = await supabase
@@ -182,7 +221,8 @@ const App: React.FC = () => {
         if (event === 'SIGNED_OUT') {
           console.log('🔒 Logout detectado - Redirigiendo al Landing Page');
           setCurrentUser(null);
-          window.location.href = '/';
+          // Cierre por inactividad: directo al login; cierre manual: a la página de inicio
+          window.location.href = hayCierrePorInactividad() ? '/login' : '/';
           return;
         }
       }
@@ -222,6 +262,8 @@ const App: React.FC = () => {
   // 5. RUTAS
   // ============================================
   return (
+    <>
+    <CierreSesionInactividad activo={!!currentUser} />
     <Routes>
       {/* Públicas */}
       <Route path="/" element={<LandingPage />} />
@@ -294,6 +336,7 @@ const App: React.FC = () => {
       {/* 404 -> Landing */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
+    </>
   );
 };
 

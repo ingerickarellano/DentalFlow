@@ -415,9 +415,12 @@ const Reportes: React.FC<ReportesProps> = ({ onBack }) => {
       esc(configuracionLaboratorio?.direccion || ''),
       configuracionLaboratorio?.telefono ? `Tel: ${esc(configuracionLaboratorio.telefono)}` : '',
       esc(configuracionLaboratorio?.email || '')
-    ].map(l => l.trim()).filter(Boolean);
+    ]
+      .map(l => l.trim())
+      // Omitir datos vacíos o de relleno (".", "-", "N/A"...): solo líneas con letras o números
+      .filter(l => /[a-z0-9áéíóúñü]/i.test(l.replace(/^(RUT|Tel):\s*/i, '')) && !/^n\/?a$/i.test(l));
     const datosLaboratorioHTML = nombreLab || lineasLab.length
-      ? `<div class="lab-info">${nombreLab ? `<strong>${esc(nombreLab)}</strong>` : ''}${nombreLab && lineasLab.length ? '<br>' : ''}${lineasLab.join('<br>')}</div>`
+      ? `<div class="lab-info">${nombreLab ? `<strong>${esc(nombreLab)}</strong>` : ''}${lineasLab.join('<br>')}</div>`
       : '';
 
     const clinicaSeleccionada = filtros.clinicaId !== 'todos'
@@ -477,31 +480,38 @@ const Reportes: React.FC<ReportesProps> = ({ onBack }) => {
             box-shadow: 0 4px 12px rgba(0,0,0,0.1);
             padding: 20px;
           }
+          /* Cabecera: laboratorio a la izquierda, datos del informe a la derecha */
           .header {
             display: flex;
             justify-content: space-between;
             align-items: flex-start;
+            gap: 24px;
             margin-bottom: 15px;
-            padding-bottom: 15px;
+            padding-bottom: 14px;
             border-bottom: 2px solid #2563eb;
           }
-          .left { flex: 1; }
-          .right { flex: 1; text-align: right; }
-          .logo { max-width: 100px; max-height: 60px; object-fit: contain; margin-bottom: 5px; }
-          .lab-info { font-size: 11px; color: #475569; line-height: 1.4; margin-bottom: 8px; }
-          .lab-info strong { color: #1e293b; font-size: 13px; }
-          .title-section h1 { color: #2563eb; font-size: 20px; font-weight: 700; margin: 0 0 5px 0; }
-          .title-section h2 { color: #1e293b; font-size: 16px; font-weight: 600; margin: 0 0 8px 0; }
+          .lab { flex: 1 1 45%; min-width: 0; display: flex; gap: 14px; align-items: flex-start; }
+          .logo { width: auto; height: auto; max-width: 110px; max-height: 64px; object-fit: contain; flex-shrink: 0; }
+          svg.logo { width: 64px; height: 64px; }
+          .lab-info { font-size: 11px; color: #475569; line-height: 1.5; overflow-wrap: anywhere; }
+          .lab-info strong { display: block; color: #1e293b; font-size: 15px; margin-bottom: 2px; }
+          .informe { flex: 1 1 55%; min-width: 0; text-align: right; }
+          .title-section h1 { color: #2563eb; font-size: 18px; font-weight: 700; margin: 0; }
+          .title-section h2 { color: #334155; font-size: 13px; font-weight: 600; margin: 2px 0 8px 0; }
           .report-info {
             background-color: #f0f9ff;
-            padding: 10px 12px;
+            padding: 8px 12px;
             border-radius: 8px;
             border: 1px solid #bae6fd;
             font-size: 11px;
-            text-align: right;
+            text-align: left;
             display: inline-block;
           }
-          .report-info p { margin: 2px 0; }
+          .report-info p { margin: 1px 0; }
+          /* Espaciadores que se repiten en cada hoja (margen superior e inferior al imprimir) */
+          .pagina { width: 100%; border-collapse: collapse; }
+          .pagina > thead > tr > td, .pagina > tfoot > tr > td, .pagina > tbody > tr > td { padding: 0; border: none; }
+          .espacio-hoja { height: 0; }
           .tabla-trabajos {
             width: 100%;
             border-collapse: collapse;
@@ -594,29 +604,38 @@ const Reportes: React.FC<ReportesProps> = ({ onBack }) => {
             font-weight: 600;
             cursor: pointer;
           }
+          /* Margen 0 en la hoja: el navegador no agrega su encabezado/pie
+             (fecha, título y URL). Los márgenes los dan los espaciadores. */
+          @page { size: auto; margin: 0; }
           @media print {
-            body { background: white; padding: 0; }
-            .container { box-shadow: none; padding: 5px; }
+            body { background: white; padding: 0 12mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .container { box-shadow: none; padding: 0; border-radius: 0; max-width: none; }
+            .espacio-hoja { height: 12mm; }
+            .tabla-trabajos tr { break-inside: avoid; }
             .no-print { display: none; }
           }
         </style>
       </head>
       <body>
+        <table class="pagina">
+        <thead><tr><td><div class="espacio-hoja"></div></td></tr></thead>
+        <tfoot><tr><td><div class="espacio-hoja"></div></td></tr></tfoot>
+        <tbody><tr><td>
         <div class="container">
           <div class="header">
-            <div class="left">
+            <div class="lab">
               ${
                 configuracionLaboratorio?.logo
                   ? `<img src="${configuracionLaboratorio.logo}" class="logo" alt="Logo">`
                   : LOGO_DENTAL_GENERICO
               }
+              ${datosLaboratorioHTML}
             </div>
-            <div class="right">
+            <div class="informe">
               <div class="title-section">
                 <h1>INFORME DE PRESTACIONES DENTALES</h1>
-                <h2>${clinicaSeleccionada ? `CLÍNICA: ${clinicaSeleccionada.nombre.toUpperCase()}` : 'TODAS LAS CLÍNICAS'}</h2>
+                <h2>${clinicaSeleccionada ? `CLÍNICA: ${esc(clinicaSeleccionada.nombre.toUpperCase())}` : 'TODAS LAS CLÍNICAS'}</h2>
               </div>
-              ${datosLaboratorioHTML}
               <div class="report-info">
                 <p><strong>Período:</strong> ${
                   filtros.periodo === 'mes'
@@ -677,6 +696,8 @@ const Reportes: React.FC<ReportesProps> = ({ onBack }) => {
             <button class="btn-close" onclick="window.close()">❌ Cerrar</button>
           </div>
         </div>
+        </td></tr></tbody>
+        </table>
       </body>
       </html>
     `;
